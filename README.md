@@ -46,7 +46,9 @@ All data lives in one file, `DATA_DIR/db.json`, so the host needs a **persistent
 Free tiers that wipe the disk on restart (such as Render's free web services) will lose the picks.
 Options that work:
 
-- **Railway**: deploy from this GitHub repo, add a volume mounted at `/data`, and set `DATA_DIR=/data` and `ADMIN_PASSWORD`.
+- **Railway**: deploy from this GitHub repo (branch `main`), set `ADMIN_PASSWORD`, attach a volume mounted at `/data`, and generate a domain.
+  The app finds the volume on its own (via `RAILWAY_VOLUME_MOUNT_PATH`), so `DATA_DIR` isn't needed.
+  On Railway it refuses to start without `ADMIN_PASSWORD`, and warns in the logs if no volume is attached.
 - **Fly.io**: `fly launch`, then `fly volumes create data` and mount it at `/data`; set the same two variables.
 - **Render** (paid instance): add a disk at `/data` and set the same two variables.
 - Any small VPS or a home computer: `npm start` behind a tunnel or reverse proxy.

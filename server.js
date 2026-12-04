@@ -8,14 +8,25 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+// On Railway, a volume attached to the service sets RAILWAY_VOLUME_MOUNT_PATH; store data there.
+const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'changeme';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const ON_RAILWAY = Boolean(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_ENVIRONMENT);
 
-if (ADMIN_PASSWORD === 'changeme') {
+if (!process.env.ADMIN_PASSWORD) {
+  if (ON_RAILWAY) {
+    // Don't run a public site where anyone can log in as commissioner with the default password.
+    console.error('ERROR: Set the ADMIN_PASSWORD variable on this Railway service, then redeploy.');
+    process.exit(1);
+  }
   console.warn('WARNING: ADMIN_PASSWORD is not set; using the default "changeme".');
 }
+if (ON_RAILWAY && !process.env.DATA_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+  console.warn('WARNING: No volume is attached. Picks will be lost on every redeploy. Attach a volume to this service.');
+}
+console.log(`Storing data in ${DB_FILE}`);
 
 // ---------- storage ----------
 
