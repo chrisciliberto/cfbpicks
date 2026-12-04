@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Pick Pool · Commissioner</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .games td { padding: .3rem; }
+  .games input { min-width: 4.5rem; }
+  .games .team { min-width: 8rem; }
+  .entries li { margin: .3rem 0; }
+  .entries button { padding: .15rem .5rem; font-size: .8rem; margin-left: .5rem; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🏈 Commissioner</h1>
+  <nav><a href="/">Leaderboard</a><a href="/picks">Make Picks</a><a href="/admin" class="active">Commissioner</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section class="card" id="login">
+    <h2>Commissioner login</h2>
+    <div class="row">
+      <div><label for="pw">Password</label><input type="password" id="pw"></div>
+      <div class="shrink"><button id="loginBtn">Log in</button></div>
+    </div>
+    <div id="loginMsg" class="msg hidden"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="card">
+      <h2>New round</h2>
+      <div class="row">
+        <div><label for="newName">Round name</label><input type="text" id="newName" placeholder="First Round"></div>
+        <div class="shrink"><button id="createBtn">Create round</button></div>
+      </div>
+      <div id="createMsg" class="msg hidden"></div>
+    </section>
+    <div id="rounds"></div>
+    <section class="card muted">
+      <h3>How it works</h3>
+      <ul>
+        <li><strong>Spread</strong> is Team A's line: <code>-6.5</code> means Team A is favored by 6.5; <code>3</code> means Team A gets 3 points.</li>
+        <li>While a round is <strong>open</strong>, players can submit and change picks; everyone's picks stay hidden. <strong>Lock</strong> it at kickoff to freeze picks and reveal them on the leaderboard.</li>
+        <li>To score a game, enter the final score and save. Covers and over/unders are worked out automatically. A push is worth 0.</li>
+        <li>Changing the number of games after people have picked breaks their confidence rankings, so set the games before you share the link.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let pw = sessionStorage.getItem('pool-admin') || '';
+let data;
+const admin = (path, body = {}) => api(path, body, { 'x-admin-password': pw });
+
+async function login() {
+  try {
+    await admin('/api/admin/login');
+    sessionStorage.setItem('pool-admin', pw);
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    load();
+  } catch (e) {
+    if (pw) showMsg($('loginMsg'), e.message);
+  }
+}
+$('loginBtn').onclick = () => { pw = $('pw').value; login(); };
+$('pw').onkeydown = (e) => { if (e.key === 'Enter') $('loginBtn').click(); };
+if (pw) login();
+
+async function load() {
+  data = await admin('/api/admin/state');
+  $('rounds').innerHTML = [...data.rounds].reverse().map(renderRound).join('') || '';
+}
+
+function gameRow(g = {}) {
+  const v = (x) => (x === null || x === undefined ? '' : esc(x));
+  return `<tr data-id="${v(g.id)}">
+    <td><input class="team" name="teamA" value="${v(g.teamA)}" placeholder="Team A"></td>
+    <td><input name="spreadA" value="${v(g.spreadA)}" inputmode="decimal" placeholder="-6.5"></td>
+    <td><input class="team" name="teamB" value="${v(g.teamB)}" placeholder="Team B"></td>
+    <td><input name="total" value="${v(g.total)}" inputmode="decimal" placeholder="52.5"></td>
+    <td><input name="info" value="${v(g.info)}" placeholder="Rose Bowl, Jan 1"></td>
+    <td><input name="scoreA" value="${v(g.scoreA)}" inputmode="numeric" placeholder="A"></td>
+    <td><input name="scoreB" value="${v(g.scoreB)}" inputmode="numeric" placeholder="B"></td>
+    <td><button type="button" class="danger" data-act="remove-game">✕</button></td>
+  </tr>`;
+}
+
+function renderRound(r) {
+  const entries = data.entries.filter((e) => e.roundId === r.id);
+  return `<section class="card" data-round="${r.id}">
+    <div class="row">
+      <div><label>Round name</label><input name="roundName" value="${esc(r.name)}"></div>
+      <div class="shrink"><span class="pill ${r.status}">${r.status}</span></div>
+      <div class="shrink"><button class="secondary" data-act="status">${r.status === 'open' ? 'Lock picks' : 'Reopen picks'}</button></div>
+    </div>
+    <div class="scroll" style="margin-top:.75rem"><table class="games">
+      <thead><tr><th>Team A</th><th>A spread</th><th>Team B</th><th>O/U</th><th>Info</th><th>A score</th><th>B score</th><th></th></tr></thead>
+      <tbody>${r.games.map(gameRow).join('')}</tbody>
+    </table></div>
+    <div class="row" style="margin-top:.5rem">
+      <div class="shrink"><button class="secondary" data-act="add-game">+ Add game</button></div>
+      <div class="shrink"><button data-act="save">Save games &amp; scores</button></div>
+    </div>
+    <div class="msg hidden"></div>
+    <h3 style="margin-top:1rem">Entries (${entries.length})</h3>
+    <ul class="entries">${entries.map((e) => `<li>${esc(e.name)} <span class="muted">${new Date(e.submittedAt).toLocaleString()}</span>
+      <button class="danger" data-act="delete-entry" data-name="${esc(e.name)}">Delete</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
+    <button class="danger" data-act="delete-round" style="margin-top:.5rem">Delete round</button>
+  </section>`;
+}
+
+function readGames(card) {
+  return [...card.querySelectorAll('tbody tr')].map((tr) => {
+    const g = { id: tr.dataset.id || undefined };
+    tr.querySelectorAll('input').forEach((i) => (g[i.name] = i.value.trim()));
+    return g;
+  });
+}
+
+$('createBtn').onclick = async () => {
+  try {
+    await admin('/api/admin/rounds', { name: $('newName').value });
+    $('newName').value = '';
+    $('createMsg').classList.add('hidden');
+    load();
+  } catch (e) { showMsg($('createMsg'), e.message); }
+};
+
+$('rounds').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const card = btn.closest('[data-round]');
+  const id = card.dataset.round;
+  const r = data.rounds.find((x) => x.id === id);
+  const msg = card.querySelector('.msg');
+  try {
+    switch (btn.dataset.act) {
+      case 'add-game':
+        card.querySelector('tbody').insertAdjacentHTML('beforeend', gameRow());
+        return;
+      case 'remove-game':
+        btn.closest('tr').remove();
+        return;
+      case 'save':
+        await admin('/api/admin/round', { id, name: card.querySelector('[name=roundName]').value, games: readGames(card) });
+        await load();
+        showMsg(document.querySelector(`[data-round="${id}"] .msg`), 'Saved.', 'ok');
+        return;
+      case 'status':
+        await admin('/api/admin/round', { id, status: r.status === 'open' ? 'locked' : 'open' });
+        return load();
+      case 'delete-entry':
+        if (!confirm(`Delete ${btn.dataset.name}'s picks for ${r.name}?`)) return;
+        await admin('/api/admin/delete-entry', { roundId: id, name: btn.dataset.name });
+        return load();
+      case 'delete-round':
+        if (!confirm(`Delete ${r.name} and all its picks? This can't be undone.`)) return;
+        await admin('/api/admin/delete-round', { id });
+        return load();
+    }
+  } catch (err) { showMsg(msg, err.message); }
+});
+</script>
+</body>
+</html>

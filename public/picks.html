@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Pick Pool · Make Picks</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🏈 Playoff Pick Pool</h1>
+  <nav><a href="/">Leaderboard</a><a href="/picks" class="active">Make Picks</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section class="card" id="who">
+    <h2>Who are you?</h2>
+    <div class="row">
+      <div><label for="name">Your name</label><input type="text" id="name" maxlength="40" autocomplete="nickname"></div>
+      <div><label for="pin">PIN (4-8 digits)</label><input type="password" id="pin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+      <div><label for="round">Round</label><select id="round"></select></div>
+      <div class="shrink"><button id="start">Start picking</button></div>
+    </div>
+    <p class="muted">Pick a PIN the first time you submit. You'll need the same name and PIN to change your picks before the round locks.</p>
+    <div id="whoMsg" class="msg hidden"></div>
+  </section>
+
+  <section class="card hidden" id="board">
+    <h2 id="boardTitle"></h2>
+    <p class="muted" id="howto"></p>
+    <div id="games"></div>
+    <div id="msg" class="msg hidden"></div>
+    <button id="submit">Submit picks</button>
+  </section>
+</main>
+
+<script src="/common.js"></script>
+<script>
+let state, round, picks = {};
+const $ = (id) => document.getElementById(id);
+
+$('name').value = localStorage.getItem('pool-name') || '';
+
+api('/api/state').then((s) => {
+  state = s;
+  const open = s.rounds.filter((r) => r.status === 'open' && r.games.length);
+  if (!open.length) {
+    $('round').innerHTML = '<option value="">No rounds open</option>';
+    $('start').disabled = true;
+    showMsg($('whoMsg'), 'No rounds are open for picks right now. Check back once the commissioner posts the lines.', 'ok');
+    return;
+  }
+  $('round').innerHTML = open.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+}).catch((e) => showMsg($('whoMsg'), e.message));
+
+$('start').onclick = async () => {
+  const name = $('name').value.trim(), pin = $('pin').value.trim();
+  if (!name) return showMsg($('whoMsg'), 'Enter your name.');
+  if (!/^\d{4,8}$/.test(pin)) return showMsg($('whoMsg'), 'PIN must be 4-8 digits.');
+  round = state.rounds.find((r) => r.id === $('round').value);
+  try {
+    const existing = await api('/api/my-picks', { roundId: round.id, name, pin });
+    localStorage.setItem('pool-name', name);
+    const n = round.games.length * 2;
+    if (existing.picks) {
+      picks = existing.picks;
+      showMsg($('whoMsg'), `Welcome back, ${existing.name}. Your saved picks are loaded below; change anything and resubmit.`, 'ok');
+    } else {
+      // Default confidence order: top to bottom, highest first.
+      picks = {};
+      round.games.forEach((g, i) => {
+        picks[g.id] = { spread: null, spreadConf: n - 2 * i, total: null, totalConf: n - 2 * i - 1 };
+      });
+      $('whoMsg').classList.add('hidden');
+    }
+    $('boardTitle').textContent = `${round.name}: ${name}'s picks`;
+    $('howto').innerHTML = `Pick a side against the spread and over/under for every game, then rank all ${n} picks by confidence:
+      <strong>${n}</strong> = most confident, <strong>1</strong> = least. Each number is used once; choosing a number that's taken swaps the two picks.
+      You score the confidence value of every pick you win.`;
+    render();
+    $('board').classList.remove('hidden');
+    $('board').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { showMsg($('whoMsg'), e.message); }
+};
+
+function confSelect(gameId, kind) {
+  const n = round.games.length * 2;
+  const cur = picks[gameId][kind + 'Conf'];
+  let opts = '';
+  for (let v = n; v >= 1; v--) opts += `<option value="${v}" ${v === cur ? 'selected' : ''}>${v}</option>`;
+  return `<div class="conf"><select data-game="${gameId}" data-kind="${kind}">${opts}</select><small>confidence</small></div>`;
+}
+
+function toggle(gameId, kind, options) {
+  return `<div class="toggle">${options.map(([val, label]) =>
+    `<button type="button" class="${picks[gameId][kind] === val ? 'on' : ''}" data-game="${gameId}" data-kind="${kind}" data-val="${val}">${esc(label)}</button>`
+  ).join('')}</div>`;
+}
+
+function render() {
+  $('games').innerHTML = round.games.map((g) => `
+    <div class="game">
+      <div class="title">${esc(g.teamA)} vs ${esc(g.teamB)}</div>
+      ${g.info ? `<div class="muted">${esc(g.info)}</div>` : ''}
+      <div class="pickline">${toggle(g.id, 'spread', [['a', spreadLabel(g, 'a')], ['b', spreadLabel(g, 'b')]])}${confSelect(g.id, 'spread')}</div>
+      <div class="pickline">${toggle(g.id, 'total', [['over', totalLabel(g, 'over')], ['under', totalLabel(g, 'under')]])}${confSelect(g.id, 'total')}</div>
+    </div>`).join('');
+}
+
+$('games').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-val]');
+  if (!b) return;
+  picks[b.dataset.game][b.dataset.kind] = b.dataset.val;
+  render();
+});
+
+$('games').addEventListener('change', (e) => {
+  const s = e.target.closest('select[data-game]');
+  if (!s) return;
+  const key = s.dataset.kind + 'Conf';
+  const newVal = Number(s.value), oldVal = picks[s.dataset.game][key];
+  // Swap with whichever pick currently holds the chosen value.
+  for (const [gid, p] of Object.entries(picks)) {
+    for (const k of ['spreadConf', 'totalConf']) {
+      if (p[k] === newVal) p[k] = oldVal;
+    }
+  }
+  picks[s.dataset.game][key] = newVal;
+  render();
+});
+
+$('submit').onclick = async () => {
+  const missing = round.games.filter((g) => !picks[g.id].spread || !picks[g.id].total);
+  if (missing.length) return showMsg($('msg'), `You still need to pick ${missing.map((g) => `${g.teamA} vs ${g.teamB}`).join(', ')}.`);
+  $('submit').disabled = true;
+  try {
+    await api('/api/picks', { roundId: round.id, name: $('name').value.trim(), pin: $('pin').value.trim(), picks });
+    showMsg($('msg'), 'Picks saved! You can come back and change them until the round locks.', 'ok');
+  } catch (e) { showMsg($('msg'), e.message); }
+  $('submit').disabled = false;
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+:root {
+  --bg: #f4f5f7; --card: #fff; --ink: #1b1f24; --muted: #6b7280; --line: #e3e6ea;
+  --brand: #8a1c1c; --brand-ink: #fff; --win: #e3f5e8; --win-ink: #146c2e;
+  --loss: #fbe5e5; --loss-ink: #a11d1d; --push: #eef0f3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+header { background: var(--brand); color: var(--brand-ink); }
+header .wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; }
+header h1 { font-size: 1.15rem; margin: 0; margin-right: auto; }
+header nav a { color: var(--brand-ink); text-decoration: none; opacity: .8; margin-left: 1rem; font-weight: 600; }
+header nav a.active, header nav a:hover { opacity: 1; text-decoration: underline; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
+h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.muted { color: var(--muted); font-size: .9rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .25rem; }
+input, select, button { font: inherit; }
+input[type=text], input[type=password], input[type=number], input[inputmode], select {
+  padding: .5rem .6rem; border: 1px solid #c9ced5; border-radius: 6px; background: #fff; width: 100%;
+}
+button { padding: .55rem 1rem; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-weight: 600; cursor: pointer; }
+button.secondary { background: #fff; color: var(--brand); }
+button.danger { background: #fff; color: var(--loss-ink); border-color: var(--loss-ink); }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: flex-end; }
+.row > * { flex: 1 1 140px; }
+.row > .shrink { flex: 0 0 auto; }
+.msg { padding: .6rem .8rem; border-radius: 6px; margin: .75rem 0; }
+.msg.err { background: var(--loss); color: var(--loss-ink); }
+.msg.ok { background: var(--win); color: var(--win-ink); }
+.pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; text-transform: uppercase; }
+.pill.open { background: var(--win); color: var(--win-ink); }
+.pill.locked { background: var(--push); color: var(--muted); }
+.hidden { display: none !important; }
+
+/* picks page */
+.game { border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-bottom: .75rem; }
+.game .title { font-weight: 700; margin-bottom: .1rem; }
+.pickline { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; margin-top: .6rem; }
+.toggle { display: flex; }
+.toggle button { flex: 1; background: #fff; color: var(--ink); border: 1px solid #c9ced5; border-radius: 0; font-weight: 500; padding: .55rem .4rem; }
+.toggle button:first-child { border-radius: 6px 0 0 6px; }
+.toggle button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.toggle button.on { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; }
+.conf { width: 5.2rem; }
+.conf select { text-align: center; font-weight: 700; }
+.conf small { display: block; text-align: center; color: var(--muted); font-size: .7rem; }
+
+/* leaderboard picks grid */
+.cell { white-space: nowrap; font-size: .85rem; border-radius: 4px; padding: .1rem .35rem; display: inline-block; margin: 1px 0; }
+.cell.win { background: var(--win); color: var(--win-ink); }
+.cell.loss { background: var(--loss); color: var(--loss-ink); text-decoration: line-through; }
+.cell.push { background: var(--push); }
+.cell b { font-variant-numeric: tabular-nums; }
+.rank { width: 2rem; color: var(--muted); }
+tr.leader td { font-weight: 700; }

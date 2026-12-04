@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Pick Pool · Leaderboard</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🏈 Playoff Pick Pool</h1>
+  <nav><a href="/" class="active">Leaderboard</a><a href="/picks">Make Picks</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div id="err" class="msg err hidden"></div>
+  <section class="card">
+    <h2>Leaderboard</h2>
+    <div class="scroll" id="standings"><p class="muted">Loading…</p></div>
+  </section>
+  <div id="rounds"></div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+function pickCell(g, pick, outcome) {
+  if (!pick) return '<span class="muted">—</span>';
+  const o = outcome || {};
+  const cls = (k) => (o[k] && o[k] !== 'pending' ? o[k] : '');
+  return `<span class="cell ${cls('spread')}">${esc(spreadLabel(g, pick.spread))} <b>(${pick.spreadConf})</b></span><br>` +
+         `<span class="cell ${cls('total')}">${esc(totalLabel(g, pick.total))} <b>(${pick.totalConf})</b></span>`;
+}
+
+function renderStandings(state) {
+  const el = document.getElementById('standings');
+  if (!state.standings.length) { el.innerHTML = '<p class="muted">No picks yet. Head to <a href="/picks">Make Picks</a>.</p>'; return; }
+  const rounds = state.rounds;
+  let rank = 0, prev = null;
+  const rows = state.standings.map((p, i) => {
+    if (p.points !== prev) { rank = i + 1; prev = p.points; }
+    return `<tr class="${rank === 1 ? 'leader' : ''}">
+      <td class="rank">${rank}</td>
+      <td>${esc(p.name)}</td>
+      ${rounds.map((r) => `<td class="num">${p.rounds[r.id] ?? '<span class="muted">—</span>'}</td>`).join('')}
+      <td class="num">${p.wins}-${p.losses}${p.pushes ? '-' + p.pushes : ''}</td>
+      <td class="num"><strong>${p.points}</strong></td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table>
+    <thead><tr><th></th><th>Player</th>${rounds.map((r) => `<th class="num">${esc(r.name)}</th>`).join('')}
+    <th class="num">W-L${state.standings.some((p) => p.pushes) ? '-P' : ''}</th><th class="num">Points</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function renderRound(r) {
+  const games = r.games.map((g) => {
+    const final = g.result ? `Final: ${esc(g.teamA)} ${g.scoreA}, ${esc(g.teamB)} ${g.scoreB}` : 'Not final';
+    return `<li><strong>${esc(spreadLabel(g, 'a'))}</strong> vs <strong>${esc(spreadLabel(g, 'b'))}</strong>, O/U ${g.total}
+      ${g.info ? `<span class="muted">· ${esc(g.info)}</span>` : ''} <span class="muted">· ${final}</span></li>`;
+  }).join('');
+
+  let body;
+  if (r.status === 'open') {
+    body = `<p class="muted">Picks are hidden until the commissioner locks this round.</p>
+      <p><strong>${r.entries.length}</strong> submitted${r.entries.length ? ': ' + r.entries.map((e) => esc(e.name)).join(', ') : ''}.
+      <a href="/picks">Make your picks →</a></p>`;
+  } else if (!r.entries.length) {
+    body = '<p class="muted">Nobody submitted picks for this round.</p>';
+  } else {
+    const entries = [...r.entries].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+    body = `<div class="scroll"><table>
+      <thead><tr><th>Player</th>${r.games.map((g) => `<th>${esc(g.teamA)} / ${esc(g.teamB)}</th>`).join('')}<th class="num">Pts</th></tr></thead>
+      <tbody>${entries.map((e) => `<tr><td>${esc(e.name)}</td>
+        ${r.games.map((g) => `<td>${pickCell(g, e.picks[g.id], e.outcomes[g.id])}</td>`).join('')}
+        <td class="num"><strong>${e.points}</strong></td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="muted">Number in parentheses is the confidence value. Green = won, red = lost, gray = push.</p>`;
+  }
+  return `<section class="card">
+    <h2>${esc(r.name)} <span class="pill ${r.status}">${r.status}</span></h2>
+    ${r.games.length ? `<ul>${games}</ul>` : '<p class="muted">Games not posted yet.</p>'}
+    ${body}
+  </section>`;
+}
+
+api('/api/state').then((state) => {
+  renderStandings(state);
+  document.getElementById('rounds').innerHTML = [...state.rounds].reverse().map(renderRound).join('');
+}).catch((e) => showMsg(document.getElementById('err'), e.message));
+</script>
+</body>
+</html>
