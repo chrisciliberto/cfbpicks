@@ -16,7 +16,7 @@
 <body>
 <header><div class="wrap">
   <h1>🏈 Commissioner</h1>
-  <nav><a href="/">Leaderboard</a><a href="/picks">Make Picks</a><a href="/admin" class="active">Commissioner</a></nav>
+  <nav><a href="/">Leaderboard</a><a href="/signup">Sign Up</a><a href="/picks">Make Picks</a><a href="/admin" class="active">Commissioner</a></nav>
 </div></header>
 
 <main class="wrap">
@@ -37,6 +37,12 @@
         <div class="shrink"><button id="createBtn">Create round</button></div>
       </div>
       <div id="createMsg" class="msg hidden"></div>
+    </section>
+    <section class="card">
+      <h2>Players</h2>
+      <p class="muted">Players sign up at <a href="/signup">/signup</a> and get a 4-digit PIN. If someone loses theirs, reset it here and send them the new one.</p>
+      <div id="pinMsg" class="msg hidden"></div>
+      <ul class="entries" id="players"></ul>
     </section>
     <div id="rounds"></div>
     <section class="card muted">
@@ -76,7 +82,29 @@ if (pw) login();
 async function load() {
   data = await admin('/api/admin/state');
   $('rounds').innerHTML = [...data.rounds].reverse().map(renderRound).join('') || '';
+  $('players').innerHTML = data.players.map((p) => `<li>${esc(p.name)}
+    <button class="secondary" data-act="reset-pin" data-name="${esc(p.name)}">Reset PIN</button>
+    <button class="danger" data-act="delete-player" data-name="${esc(p.name)}">Remove</button></li>`).join('') ||
+    '<li class="muted">Nobody has signed up yet.</li>';
 }
+
+$('players').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const name = btn.dataset.name;
+  try {
+    if (btn.dataset.act === 'reset-pin') {
+      if (!confirm(`Give ${name} a new PIN? Their old one will stop working.`)) return;
+      const r = await admin('/api/admin/reset-pin', { name });
+      showMsg($('pinMsg'), `${r.name}'s new PIN is ${r.pin}. Send it to them; it won't be shown again.`, 'ok');
+    } else {
+      if (!confirm(`Remove ${name} from the pool, along with all of their picks? This can't be undone.`)) return;
+      await admin('/api/admin/delete-player', { name });
+      $('pinMsg').classList.add('hidden');
+      load();
+    }
+  } catch (err) { showMsg($('pinMsg'), err.message); }
+});
 
 function gameRow(g = {}) {
   const v = (x) => (x === null || x === undefined ? '' : esc(x));

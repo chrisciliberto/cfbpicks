@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Pick Pool · Sign Up</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .pin { font-size: 3rem; font-weight: 800; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums;
+         background: var(--bg); border: 2px dashed var(--brand); border-radius: 10px; padding: .75rem; margin: .75rem 0; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🏈 Playoff Pick Pool</h1>
+  <nav><a href="/">Leaderboard</a><a href="/signup" class="active">Sign Up</a><a href="/picks">Make Picks</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section class="card" id="form">
+    <h2>Join the pool</h2>
+    <p class="muted">Sign up once for the whole playoff. You'll get a 4-digit PIN that you use to make and change your picks.</p>
+    <div class="row">
+      <div><label for="name">Your name, as it'll show on the leaderboard</label><input type="text" id="name" maxlength="40" autocomplete="nickname"></div>
+      <div class="shrink"><button id="go">Sign up</button></div>
+    </div>
+    <div id="msg" class="msg hidden"></div>
+  </section>
+
+  <section class="card hidden" id="done">
+    <h2>You're in, <span id="who"></span>!</h2>
+    <p>Your PIN is:</p>
+    <div class="pin" id="pin"></div>
+    <p><strong>Screenshot this or write it down.</strong> This device will remember it, but you'll need it on any other phone or computer.
+      If you lose it, ask the commissioner to reset it.</p>
+    <a href="/picks"><button>Make your picks →</button></a>
+  </section>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+$('name').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  try {
+    const { name, pin } = await api('/api/signup', { name: $('name').value });
+    localStorage.setItem('pool-name', name);
+    localStorage.setItem('pool-pin', pin);
+    $('who').textContent = name;
+    $('pin').textContent = pin;
+    $('form').classList.add('hidden');
+    $('done').classList.remove('hidden');
+  } catch (e) { showMsg($('msg'), e.message); }
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>

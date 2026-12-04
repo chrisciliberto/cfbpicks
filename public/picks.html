@@ -9,19 +9,19 @@
 <body>
 <header><div class="wrap">
   <h1>🏈 Playoff Pick Pool</h1>
-  <nav><a href="/">Leaderboard</a><a href="/picks" class="active">Make Picks</a></nav>
+  <nav><a href="/">Leaderboard</a><a href="/signup">Sign Up</a><a href="/picks" class="active">Make Picks</a></nav>
 </div></header>
 
 <main class="wrap">
   <section class="card" id="who">
     <h2>Who are you?</h2>
     <div class="row">
-      <div><label for="name">Your name</label><input type="text" id="name" maxlength="40" autocomplete="nickname"></div>
-      <div><label for="pin">PIN (4-8 digits)</label><input type="password" id="pin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+      <div><label for="name">Your name</label><select id="name"></select></div>
+      <div><label for="pin">Your PIN</label><input type="password" id="pin" inputmode="numeric" maxlength="4" autocomplete="off"></div>
       <div><label for="round">Round</label><select id="round"></select></div>
       <div class="shrink"><button id="start">Start picking</button></div>
     </div>
-    <p class="muted">Pick a PIN the first time you submit. You'll need the same name and PIN to change your picks before the round locks.</p>
+    <p class="muted">Not on the list? <a href="/signup">Sign up</a> to get your PIN. Lost your PIN? Ask the commissioner to reset it.</p>
     <div id="whoMsg" class="msg hidden"></div>
   </section>
 
@@ -39,10 +39,12 @@
 let state, round, picks = {};
 const $ = (id) => document.getElementById(id);
 
-$('name').value = localStorage.getItem('pool-name') || '';
-
-api('/api/state').then((s) => {
+Promise.all([api('/api/state'), api('/api/players')]).then(([s, { players }]) => {
   state = s;
+  const saved = localStorage.getItem('pool-name');
+  $('name').innerHTML = '<option value="">Choose your name…</option>' +
+    players.map((n) => `<option ${n === saved ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  if (players.includes(saved)) $('pin').value = localStorage.getItem('pool-pin') || '';
   const open = s.rounds.filter((r) => r.status === 'open' && r.games.length);
   if (!open.length) {
     $('round').innerHTML = '<option value="">No rounds open</option>';
@@ -55,12 +57,13 @@ api('/api/state').then((s) => {
 
 $('start').onclick = async () => {
   const name = $('name').value.trim(), pin = $('pin').value.trim();
-  if (!name) return showMsg($('whoMsg'), 'Enter your name.');
-  if (!/^\d{4,8}$/.test(pin)) return showMsg($('whoMsg'), 'PIN must be 4-8 digits.');
+  if (!name) return showMsg($('whoMsg'), 'Choose your name.');
+  if (!pin) return showMsg($('whoMsg'), 'Enter your PIN.');
   round = state.rounds.find((r) => r.id === $('round').value);
   try {
     const existing = await api('/api/my-picks', { roundId: round.id, name, pin });
-    localStorage.setItem('pool-name', name);
+    localStorage.setItem('pool-name', existing.name);
+    localStorage.setItem('pool-pin', pin);
     const n = round.games.length * 2;
     if (existing.picks) {
       picks = existing.picks;

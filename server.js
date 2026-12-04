@@ -24,7 +24,7 @@ function loadDb() {
     return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
-    return { rounds: [], entries: [] };
+    return { players: [], rounds: [], entries: [] };
   }
 }
 
@@ -36,6 +36,7 @@ function saveDb(db) {
 }
 
 let db = loadDb();
+db.players = db.players || [];
 
 // ---------- helpers ----------
 
@@ -148,11 +149,40 @@ function findRound(id) {
   return round;
 }
 
-function checkPin(entry, pin) {
-  if (!entry) return;
-  if (hashPin(String(pin), entry.salt) !== entry.pinHash) {
-    throw new HttpError(403, 'That name already has picks for this round and the PIN does not match.');
+function findPlayer(name) {
+  return db.players.find((p) => nameKey(p.name) === nameKey(name || ''));
+}
+
+const newPin = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
+
+function setPin(player) {
+  const pin = newPin();
+  player.salt = newId();
+  player.pinHash = hashPin(pin, player.salt);
+  return pin;
+}
+
+// Slow down PIN guessing: 10 wrong PINs for a player locks them out for 15 minutes.
+const failures = new Map();
+const MAX_FAILURES = 10;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+// Returns the signed-up player for this name and PIN, or throws.
+function authPlayer(name, pin) {
+  const player = findPlayer(name);
+  if (!player) throw new HttpError(404, "That name isn't signed up yet. Sign up first to get your PIN.");
+  const key = nameKey(player.name);
+  const f = failures.get(key);
+  if (f && f.count >= MAX_FAILURES && Date.now() - f.last < LOCKOUT_MS) {
+    throw new HttpError(429, 'Too many wrong PINs. Try again in 15 minutes, or ask the commissioner to reset your PIN.');
   }
+  if (hashPin(String(pin || ''), player.salt) !== player.pinHash) {
+    const count = f && Date.now() - f.last < LOCKOUT_MS ? f.count + 1 : 1;
+    failures.set(key, { count, last: Date.now() });
+    throw new HttpError(403, 'Wrong PIN.');
+  }
+  failures.delete(key);
+  return player;
 }
 
 function validatePicks(round, picks) {
@@ -210,31 +240,41 @@ function requireAdmin(req) {
 const routes = {
   'GET /api/state': () => publicState(),
 
+  'GET /api/players': () => ({ players: db.players.map((p) => p.name).sort((a, b) => a.localeCompare(b)) }),
+
+  'POST /api/signup': (body) => {
+    const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 40) throw new HttpError(400, 'Enter your name (40 characters max).');
+    const existing = findPlayer(name);
+    if (existing) {
+      throw new HttpError(409, `"${existing.name}" is already signed up. If that's you and you lost your PIN, ask the commissioner to reset it.`);
+    }
+    const player = { name, createdAt: new Date().toISOString() };
+    const pin = setPin(player);
+    db.players.push(player);
+    saveDb(db);
+    return { name, pin };
+  },
+
   // Load an existing entry so a player can edit their picks.
   'POST /api/my-picks': (body) => {
     const round = findRound(body.roundId);
-    const entry = db.entries.find((e) => e.roundId === round.id && nameKey(e.name) === nameKey(body.name || ''));
-    if (!entry) return { picks: null };
-    checkPin(entry, body.pin);
-    return { picks: entry.picks, name: entry.name };
+    const player = authPlayer(body.name, body.pin);
+    const entry = db.entries.find((e) => e.roundId === round.id && nameKey(e.name) === nameKey(player.name));
+    return { name: player.name, picks: entry ? entry.picks : null };
   },
 
   'POST /api/picks': (body) => {
     const round = findRound(body.roundId);
     if (round.status !== 'open') throw new HttpError(400, 'This round is locked. No more picks.');
-    const name = String(body.name || '').trim().replace(/\s+/g, ' ');
-    const pin = String(body.pin || '');
-    if (!name || name.length > 40) throw new HttpError(400, 'Enter your name (40 characters max).');
-    if (!/^\d{4,8}$/.test(pin)) throw new HttpError(400, 'PIN must be 4-8 digits.');
+    const player = authPlayer(body.name, body.pin);
     const picks = validatePicks(round, body.picks);
-    let entry = db.entries.find((e) => e.roundId === round.id && nameKey(e.name) === nameKey(name));
+    let entry = db.entries.find((e) => e.roundId === round.id && nameKey(e.name) === nameKey(player.name));
     if (entry) {
-      checkPin(entry, pin);
       entry.picks = picks;
       entry.submittedAt = new Date().toISOString();
     } else {
-      const salt = newId();
-      entry = { roundId: round.id, name, salt, pinHash: hashPin(pin, salt), picks, submittedAt: new Date().toISOString() };
+      entry = { roundId: round.id, name: player.name, picks, submittedAt: new Date().toISOString() };
       db.entries.push(entry);
     }
     saveDb(db);
@@ -284,17 +324,42 @@ const routes = {
     return { ok: true };
   },
 
+  'POST /api/admin/reset-pin': (body, req) => {
+    requireAdmin(req);
+    const player = findPlayer(body.name);
+    if (!player) throw new HttpError(404, 'Player not found.');
+    const pin = setPin(player);
+    failures.delete(nameKey(player.name));
+    saveDb(db);
+    return { name: player.name, pin };
+  },
+
+  // Removes a player and all of their picks.
+  'POST /api/admin/delete-player': (body, req) => {
+    requireAdmin(req);
+    const player = findPlayer(body.name);
+    if (!player) throw new HttpError(404, 'Player not found.');
+    db.players = db.players.filter((p) => p !== player);
+    db.entries = db.entries.filter((e) => nameKey(e.name) !== nameKey(player.name));
+    saveDb(db);
+    return { ok: true };
+  },
+
   // Admin view of a round, including who has submitted (picks of open rounds stay private).
   'POST /api/admin/state': (body, req) => {
     requireAdmin(req);
-    return { rounds: db.rounds, entries: db.entries.map((e) => ({ roundId: e.roundId, name: e.name, submittedAt: e.submittedAt })) };
+    return {
+      players: db.players.map((p) => ({ name: p.name, createdAt: p.createdAt })),
+      rounds: db.rounds,
+      entries: db.entries.map((e) => ({ roundId: e.roundId, name: e.name, submittedAt: e.submittedAt })),
+    };
   },
 };
 
 // ---------- static files ----------
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const PAGES = { '/': 'index.html', '/picks': 'picks.html', '/admin': 'admin.html' };
+const PAGES = { '/': 'index.html', '/signup': 'signup.html', '/picks': 'picks.html', '/admin': 'admin.html' };
 
 function serveStatic(req, res, pathname) {
   const file = PAGES[pathname] || pathname.slice(1);

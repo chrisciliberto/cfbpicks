@@ -11,18 +11,19 @@ Win a pick and you score its confidence value. A push scores 0.
 | Page | URL | Who |
 | --- | --- | --- |
 | Leaderboard | `/` | Everyone. Season standings plus every player's picks once a round is locked. |
-| Make Picks | `/picks` | Everyone. Enter your name and a PIN, make picks, and resubmit as often as you like until the round locks. |
+| Sign Up | `/signup` | Everyone, once per season. Enter your name and get a random 4-digit PIN. |
+| Make Picks | `/picks` | Everyone. Choose your name, enter your PIN, make picks, and resubmit as often as you like until the round locks. |
 | Commissioner | `/admin` | You. Password protected. |
 
 ## Commissioner workflow
 
 1. Go to `/admin` and log in with `ADMIN_PASSWORD`.
 2. Create a round (e.g. "First Round") and add its games: Team A, Team A's spread (`-6.5` = Team A favored by 6.5), Team B, over/under.
-3. Share the link. While the round is **open**, picks are hidden from everyone.
+3. Share the link and have everyone sign up at `/signup`. While the round is **open**, picks are hidden from everyone.
 4. At kickoff, click **Lock picks**. Picks freeze and appear on the leaderboard.
 5. As games finish, enter the final scores and click **Save**. Covers and over/unders are worked out and the leaderboard updates.
 
-You can also delete someone's entry (say a player forgot their PIN, or someone submitted as a friend).
+The **Players** section lists everyone who has signed up. Use **Reset PIN** when someone loses theirs (the new PIN is shown to you once; send it to them), or **Remove** to kick someone out along with their picks. You can also delete a single entry from a round.
 
 ## Running it
 
