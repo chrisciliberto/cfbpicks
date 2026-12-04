@@ -41,6 +41,10 @@
     <section class="card">
       <h2>Players</h2>
       <p class="muted">Players sign up at <a href="/signup">/signup</a> and get a 4-digit PIN. If someone loses theirs, reset it here and send them the new one.</p>
+      <div class="row" style="align-items:center">
+        <div>Sign-ups are <span class="pill" id="signupPill"></span></div>
+        <div class="shrink"><button class="secondary" id="signupBtn"></button></div>
+      </div>
       <div id="pinMsg" class="msg hidden"></div>
       <ul class="entries" id="players"></ul>
     </section>
@@ -82,11 +86,21 @@ if (pw) login();
 async function load() {
   data = await admin('/api/admin/state');
   $('rounds').innerHTML = [...data.rounds].reverse().map(renderRound).join('') || '';
+  $('signupPill').textContent = data.signupsOpen ? 'open' : 'closed';
+  $('signupPill').className = `pill ${data.signupsOpen ? 'open' : 'locked'}`;
+  $('signupBtn').textContent = data.signupsOpen ? 'Close sign-ups' : 'Reopen sign-ups';
   $('players').innerHTML = data.players.map((p) => `<li>${esc(p.name)}
     <button class="secondary" data-act="reset-pin" data-name="${esc(p.name)}">Reset PIN</button>
     <button class="danger" data-act="delete-player" data-name="${esc(p.name)}">Remove</button></li>`).join('') ||
     '<li class="muted">Nobody has signed up yet.</li>';
 }
+
+$('signupBtn').onclick = async () => {
+  try {
+    await admin('/api/admin/signups', { open: !data.signupsOpen });
+    load();
+  } catch (err) { showMsg($('pinMsg'), err.message); }
+};
 
 $('players').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-act]');

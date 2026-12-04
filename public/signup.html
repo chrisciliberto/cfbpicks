@@ -27,6 +27,12 @@
     <div id="msg" class="msg hidden"></div>
   </section>
 
+  <section class="card hidden" id="closed">
+    <h2>Sign-ups are closed</h2>
+    <p>The pool isn't taking new players right now. If you want in, ask the commissioner.</p>
+    <p>Already signed up? <a href="/picks">Make your picks →</a></p>
+  </section>
+
   <section class="card hidden" id="done">
     <h2>You're in, <span id="who"></span>!</h2>
     <p>Your PIN is:</p>
@@ -40,6 +46,9 @@
 <script src="/common.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+api('/api/players').then(({ signupsOpen }) => {
+  if (!signupsOpen) { $('form').classList.add('hidden'); $('closed').classList.remove('hidden'); }
+}).catch(() => {});
 $('name').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
 $('go').onclick = async () => {
   $('go').disabled = true;

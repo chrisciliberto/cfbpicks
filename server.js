@@ -37,6 +37,7 @@ function saveDb(db) {
 
 let db = loadDb();
 db.players = db.players || [];
+db.settings = { signupsOpen: true, ...db.settings };
 
 // ---------- helpers ----------
 
@@ -240,9 +241,13 @@ function requireAdmin(req) {
 const routes = {
   'GET /api/state': () => publicState(),
 
-  'GET /api/players': () => ({ players: db.players.map((p) => p.name).sort((a, b) => a.localeCompare(b)) }),
+  'GET /api/players': () => ({
+    players: db.players.map((p) => p.name).sort((a, b) => a.localeCompare(b)),
+    signupsOpen: db.settings.signupsOpen,
+  }),
 
   'POST /api/signup': (body) => {
+    if (!db.settings.signupsOpen) throw new HttpError(403, 'Sign-ups are closed. Ask the commissioner if you want in.');
     const name = String(body.name || '').trim().replace(/\s+/g, ' ');
     if (!name || name.length > 40) throw new HttpError(400, 'Enter your name (40 characters max).');
     const existing = findPlayer(name);
@@ -324,6 +329,13 @@ const routes = {
     return { ok: true };
   },
 
+  'POST /api/admin/signups': (body, req) => {
+    requireAdmin(req);
+    db.settings.signupsOpen = Boolean(body.open);
+    saveDb(db);
+    return { signupsOpen: db.settings.signupsOpen };
+  },
+
   'POST /api/admin/reset-pin': (body, req) => {
     requireAdmin(req);
     const player = findPlayer(body.name);
@@ -349,6 +361,7 @@ const routes = {
   'POST /api/admin/state': (body, req) => {
     requireAdmin(req);
     return {
+      signupsOpen: db.settings.signupsOpen,
       players: db.players.map((p) => ({ name: p.name, createdAt: p.createdAt })),
       rounds: db.rounds,
       entries: db.entries.map((e) => ({ roundId: e.roundId, name: e.name, submittedAt: e.submittedAt })),
