@@ -49,6 +49,19 @@
       <ul class="entries" id="players"></ul>
     </section>
     <div id="rounds"></div>
+    <section class="card">
+      <h2>Reset pool</h2>
+      <p class="muted">Wipe the pool to start a new season or after a test run. A backup of the current data is saved on the server first.</p>
+      <label style="font-weight:400"><input type="radio" name="resetMode" value="keep" checked>
+        Clear all rounds and picks, <strong>keep players</strong> and their PINs</label>
+      <label style="font-weight:400"><input type="radio" name="resetMode" value="all">
+        <strong>Full reset</strong>: also remove every player (everyone signs up again)</label>
+      <div class="row" style="margin-top:.5rem">
+        <div><label for="resetConfirm">Type RESET to confirm</label><input type="text" id="resetConfirm" autocomplete="off"></div>
+        <div class="shrink"><button class="danger" id="resetBtn">Reset pool</button></div>
+      </div>
+      <div id="resetMsg" class="msg hidden"></div>
+    </section>
     <section class="card muted">
       <h3>How it works</h3>
       <ul>
@@ -94,6 +107,18 @@ async function load() {
     <button class="danger" data-act="delete-player" data-name="${esc(p.name)}">Remove</button></li>`).join('') ||
     '<li class="muted">Nobody has signed up yet.</li>';
 }
+
+$('resetBtn').onclick = async () => {
+  const keepPlayers = document.querySelector('[name=resetMode]:checked').value === 'keep';
+  if ($('resetConfirm').value.trim() !== 'RESET') return showMsg($('resetMsg'), 'Type RESET in the box to confirm.');
+  if (!confirm(keepPlayers ? 'Delete every round and all picks? Players stay signed up.' : 'Delete every round, all picks AND all players?')) return;
+  try {
+    const r = await admin('/api/admin/reset', { confirm: 'RESET', keepPlayers });
+    $('resetConfirm').value = '';
+    await load();
+    showMsg($('resetMsg'), `Done. The pool is empty${keepPlayers ? ' (players kept)' : ''}. Backup saved as ${r.backup}.`, 'ok');
+  } catch (err) { showMsg($('resetMsg'), err.message); }
+};
 
 $('signupBtn').onclick = async () => {
   try {

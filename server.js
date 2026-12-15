@@ -347,6 +347,26 @@ const routes = {
     return { signupsOpen: db.settings.signupsOpen };
   },
 
+  // Start fresh. Always clears rounds and picks; players too when keepPlayers is false.
+  // A backup of the old data is written next to db.json first.
+  'POST /api/admin/reset': (body, req) => {
+    requireAdmin(req);
+    if (body.confirm !== 'RESET') throw new HttpError(400, 'Type RESET to confirm.');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = path.join(DATA_DIR, `db.backup-${stamp}.json`);
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(backup, JSON.stringify(db, null, 2));
+    db.rounds = [];
+    db.entries = [];
+    if (!body.keepPlayers) {
+      db.players = [];
+      failures.clear();
+    }
+    saveDb(db);
+    console.log(`Pool reset (keepPlayers=${Boolean(body.keepPlayers)}). Backup saved to ${backup}`);
+    return { ok: true, backup: path.basename(backup) };
+  },
+
   'POST /api/admin/reset-pin': (body, req) => {
     requireAdmin(req);
     const player = findPlayer(body.name);

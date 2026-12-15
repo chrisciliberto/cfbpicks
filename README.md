@@ -25,6 +25,8 @@ Win a pick and you score its confidence value. A push scores 0.
 
 The **Players** section lists everyone who has signed up. Use **Reset PIN** when someone loses theirs (the new PIN is shown to you once; send it to them), **Close sign-ups** once your group is in so nobody new can join, or **Remove** to kick someone out along with their picks. You can also delete a single entry from a round.
 
+**Reset pool** wipes all rounds and picks, either keeping players and their PINs or removing everyone. Type `RESET` to confirm. A backup (`db.backup-<time>.json`) is saved next to `db.json` first.
+
 ## Running it
 
 Needs Node 18 or newer. No dependencies to install.
