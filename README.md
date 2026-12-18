@@ -20,7 +20,7 @@ Win a pick and you score its confidence value. A push scores 0.
 1. Go to `/admin` and log in with `ADMIN_PASSWORD`.
 2. Create a round (e.g. "First Round") and add its games: Team A, Team A's spread (`-6.5` = Team A favored by 6.5), Team B, over/under.
 3. Share the link and have everyone sign up at `/signup`. While the round is **open**, picks are hidden from everyone.
-4. At kickoff, click **Lock picks**. Picks freeze and appear on the leaderboard.
+4. Set **Picks close automatically at** to the first kickoff (or click **Lock picks now** yourself). At that time the round locks, picks freeze and appear on the leaderboard. You can see everyone's picks on the commissioner page at any time.
 5. As games finish, enter the final scores and click **Save**. Covers and over/unders are worked out and the leaderboard updates.
 
 The **Players** section lists everyone who has signed up. Use **Reset PIN** when someone loses theirs (the new PIN is shown to you once; send it to them), **Close sign-ups** once your group is in so nobody new can join, or **Remove** to kick someone out along with their picks. You can also delete a single entry from a round.

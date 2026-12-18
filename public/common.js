@@ -25,3 +25,22 @@ function showMsg(el, text, kind = 'err') {
   el.textContent = text;
   el.classList.remove('hidden');
 }
+
+// One player's picks for a game, colored by result once the game is final.
+function pickCell(g, pick, outcome) {
+  if (!pick) return '<span class="muted">—</span>';
+  const o = outcome || {};
+  const cls = (k) => (o[k] && o[k] !== 'pending' ? o[k] : '');
+  return `<span class="cell ${cls('spread')}">${esc(spreadLabel(g, pick.spread))} <b>(${pick.spreadConf})</b></span><br>` +
+         `<span class="cell ${cls('total')}">${esc(totalLabel(g, pick.total))} <b>(${pick.totalConf})</b></span>`;
+}
+
+// "Fri, Dec 18, 7:30 PM" in the viewer's own time zone.
+const fmtTime = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+
+// ISO time -> value for an <input type="datetime-local"> in the viewer's time zone.
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}

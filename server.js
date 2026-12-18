@@ -141,6 +141,7 @@ function publicState() {
       id: round.id,
       name: round.name,
       status: round.status,
+      lockAt: round.lockAt || null,
       games: round.games.map((g) => ({ ...g, result: gameResult(g) })),
       entries: entries.map((e) => {
         const out = { name: e.name, submittedAt: e.submittedAt };
@@ -155,6 +156,27 @@ function publicState() {
     };
   });
   return { rounds, standings: standings() };
+}
+
+// Lock any open round whose "picks close" time has passed. Runs before every request and every 15 seconds.
+function applyAutoLocks() {
+  let changed = false;
+  for (const round of db.rounds) {
+    if (round.status === 'open' && round.lockAt && Date.parse(round.lockAt) <= Date.now()) {
+      round.status = 'locked';
+      changed = true;
+      console.log(`Auto-locked "${round.name}" (picks closed at ${round.lockAt})`);
+    }
+  }
+  if (changed) saveDb(db);
+}
+setInterval(applyAutoLocks, 15 * 1000).unref();
+
+function parseLockAt(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const t = Date.parse(v);
+  if (Number.isNaN(t)) throw new HttpError(400, 'Bad "picks close" time.');
+  return new Date(t).toISOString();
 }
 
 function findRound(id) {
@@ -315,9 +337,12 @@ const routes = {
     requireAdmin(req);
     const round = findRound(body.id);
     if (body.name !== undefined) round.name = String(body.name).trim() || round.name;
+    if (body.lockAt !== undefined) round.lockAt = parseLockAt(body.lockAt);
     if (body.status !== undefined) {
       if (!['open', 'locked'].includes(body.status)) throw new HttpError(400, 'Bad status.');
       round.status = body.status;
+      // Reopening by hand after the close time has passed would relock at once, so drop the old time.
+      if (round.status === 'open' && round.lockAt && Date.parse(round.lockAt) <= Date.now()) round.lockAt = null;
     }
     if (body.games !== undefined) round.games = cleanGames(body.games);
     saveDb(db);
@@ -421,7 +446,12 @@ const routes = {
       storage: { file: DB_FILE, onRailway: ON_RAILWAY, persistent: PERSISTENT },
       players: db.players.map((p) => ({ name: p.name, createdAt: p.createdAt })),
       rounds: db.rounds,
-      entries: db.entries.map((e) => ({ roundId: e.roundId, name: e.name, submittedAt: e.submittedAt })),
+      // The commissioner sees every pick, even while a round is open.
+      entries: db.entries.map((e) => {
+        const round = db.rounds.find((r) => r.id === e.roundId);
+        const s = round ? scoreEntry(round, e) : { points: 0, outcomes: {} };
+        return { roundId: e.roundId, name: e.name, submittedAt: e.submittedAt, picks: e.picks, points: s.points, outcomes: s.outcomes };
+      }),
     };
   },
 };
@@ -470,6 +500,7 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const body = req.method === 'POST' ? await readBody(req) : {};
+    applyAutoLocks();
     const result = handler(body, req);
     send(res, 200, JSON.stringify(result), 'application/json');
   } catch (e) {

@@ -23,13 +23,6 @@
 
 <script src="/common.js"></script>
 <script>
-function pickCell(g, pick, outcome) {
-  if (!pick) return '<span class="muted">—</span>';
-  const o = outcome || {};
-  const cls = (k) => (o[k] && o[k] !== 'pending' ? o[k] : '');
-  return `<span class="cell ${cls('spread')}">${esc(spreadLabel(g, pick.spread))} <b>(${pick.spreadConf})</b></span><br>` +
-         `<span class="cell ${cls('total')}">${esc(totalLabel(g, pick.total))} <b>(${pick.totalConf})</b></span>`;
-}
 
 function renderStandings(state) {
   const el = document.getElementById('standings');
@@ -61,7 +54,7 @@ function renderRound(r) {
 
   let body;
   if (r.status === 'open') {
-    body = `<p class="muted">Picks are hidden until the commissioner locks this round.</p>
+    body = `<p class="muted">Picks are hidden until ${r.lockAt ? `picks close at <strong>${esc(fmtTime(r.lockAt))}</strong>` : 'the commissioner locks this round'}.</p>
       <p><strong>${r.entries.length}</strong> submitted${r.entries.length ? ': ' + r.entries.map((e) => esc(e.name)).join(', ') : ''}.
       <a href="/picks">Make your picks →</a></p>`;
   } else if (!r.entries.length) {

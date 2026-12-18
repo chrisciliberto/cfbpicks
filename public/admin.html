@@ -212,8 +212,17 @@ function renderRound(r) {
     <div class="row">
       <div><label>Round name</label><input name="roundName" value="${esc(r.name)}"></div>
       <div class="shrink"><span class="pill ${r.status}">${r.status}</span></div>
-      <div class="shrink"><button class="secondary" data-act="status">${r.status === 'open' ? 'Lock picks' : 'Reopen picks'}</button></div>
+      <div class="shrink"><button class="secondary" data-act="status">${r.status === 'open' ? 'Lock picks now' : 'Reopen picks'}</button></div>
     </div>
+    <div class="row" style="margin-top:.5rem">
+      <div><label>Picks close automatically at <span class="muted">(your time; set it to the first kickoff)</span></label>
+        <input type="datetime-local" name="lockAt" value="${toLocalInput(r.lockAt)}"></div>
+      <div class="shrink"><button class="secondary" data-act="save-lock">Set close time</button></div>
+      <div class="shrink"><button class="secondary" data-act="clear-lock" ${r.lockAt ? '' : 'disabled'}>Clear</button></div>
+    </div>
+    <p class="muted" style="margin:.25rem 0 0">${r.lockAt
+      ? (r.status === 'open' ? `⏰ Picks close <strong>${esc(fmtTime(r.lockAt))}</strong>. The round locks itself then and everyone's picks are revealed.` : `Picks closed ${esc(fmtTime(r.lockAt))}.`)
+      : (r.status === 'open' ? 'No close time set. Picks stay open until you lock the round.' : '')}</p>
     <div class="scroll" style="margin-top:.75rem"><table class="games">
       <thead><tr><th>Team A</th><th>A spread</th><th>Team B</th><th>O/U</th><th>Info</th><th>A score</th><th>B score</th><th></th></tr></thead>
       <tbody>${r.games.map(gameRow).join('')}</tbody>
@@ -223,9 +232,16 @@ function renderRound(r) {
       <div class="shrink"><button data-act="save">Save games &amp; scores</button></div>
     </div>
     <div class="msg hidden"></div>
-    <h3 style="margin-top:1rem">Entries (${entries.length})</h3>
-    <ul class="entries">${entries.map((e) => `<li>${esc(e.name)} <span class="muted">${new Date(e.submittedAt).toLocaleString()}</span>
-      <button class="danger" data-act="delete-entry" data-name="${esc(e.name)}">Delete</button></li>`).join('') || '<li class="muted">None yet</li>'}</ul>
+    <h3 style="margin-top:1rem">Picks (${entries.length})</h3>
+    ${r.status === 'open' && entries.length ? '<p class="muted">Only you can see these until the round locks.</p>' : ''}
+    ${entries.length ? `<div class="scroll"><table class="entries">
+      <thead><tr><th>Player</th>${r.games.map((g) => `<th>${esc(g.teamA)} / ${esc(g.teamB)}</th>`).join('')}<th class="num">Pts</th><th></th></tr></thead>
+      <tbody>${[...entries].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)).map((e) => `<tr>
+        <td>${esc(e.name)}<br><span class="muted">${esc(fmtTime(e.submittedAt))}</span></td>
+        ${r.games.map((g) => `<td>${pickCell(g, e.picks[g.id], e.outcomes[g.id])}</td>`).join('')}
+        <td class="num"><strong>${e.points}</strong></td>
+        <td><button class="danger" data-act="delete-entry" data-name="${esc(e.name)}">Delete</button></td></tr>`).join('')}</tbody>
+    </table></div>` : '<p class="muted">None yet</p>'}
     <button class="danger" data-act="delete-round" style="margin-top:.5rem">Delete round</button>
   </section>`;
 }
@@ -267,6 +283,19 @@ $('rounds').addEventListener('click', async (e) => {
         await load();
         showMsg(document.querySelector(`[data-round="${id}"] .msg`), 'Saved.', 'ok');
         return;
+      case 'save-lock': {
+        const v = card.querySelector('[name=lockAt]').value;
+        if (!v) return showMsg(msg, 'Pick a date and time first.');
+        const when = new Date(v);
+        if (when <= new Date() && r.status === 'open' && !confirm('That time has already passed, so the round will lock right away. Continue?')) return;
+        await admin('/api/admin/round', { id, lockAt: when.toISOString() });
+        await load();
+        showMsg(document.querySelector(`[data-round="${id}"] .msg`), `Picks will close ${fmtTime(when.toISOString())}.`, 'ok');
+        return;
+      }
+      case 'clear-lock':
+        await admin('/api/admin/round', { id, lockAt: null });
+        return load();
       case 'status':
         await admin('/api/admin/round', { id, status: r.status === 'open' ? 'locked' : 'open' });
         return load();

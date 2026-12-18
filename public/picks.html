@@ -52,7 +52,7 @@ Promise.all([api('/api/state'), api('/api/players')]).then(([s, { players }]) =>
     showMsg($('whoMsg'), 'No rounds are open for picks right now. Check back once the commissioner posts the lines.', 'ok');
     return;
   }
-  $('round').innerHTML = open.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  $('round').innerHTML = open.map((r) => `<option value="${r.id}">${esc(r.name)}${r.lockAt ? ` (closes ${esc(fmtTime(r.lockAt))})` : ''}</option>`).join('');
 }).catch((e) => showMsg($('whoMsg'), e.message));
 
 $('start').onclick = async () => {
@@ -79,7 +79,8 @@ $('start').onclick = async () => {
     $('boardTitle').textContent = `${round.name}: ${name}'s picks`;
     $('howto').innerHTML = `Pick a side against the spread and over/under for every game, then rank all ${n} picks by confidence:
       <strong>${n}</strong> = most confident, <strong>1</strong> = least. Each number is used once; choosing a number that's taken swaps the two picks.
-      You score the confidence value of every pick you win.`;
+      You score the confidence value of every pick you win.` +
+      (round.lockAt ? `<br><strong>Picks close ${esc(fmtTime(round.lockAt))}.</strong> You can change them until then.` : '');
     render();
     $('board').classList.remove('hidden');
     $('board').scrollIntoView({ behavior: 'smooth' });
