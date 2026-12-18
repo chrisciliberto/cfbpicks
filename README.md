@@ -55,4 +55,5 @@ Options that work:
 - **Render** (paid instance): add a disk at `/data` and set the same two variables.
 - Any small VPS or a home computer: `npm start` behind a tunnel or reverse proxy.
 
-Back up `db.json` now and then, by copying it off the volume.
+The commissioner page shows whether data is on a volume (green) or will be lost on the next deploy (red).
+Use **Download backup** before updates and after each round is scored; **Restore from backup** puts a downloaded file back.

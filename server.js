@@ -23,7 +23,9 @@ if (!process.env.ADMIN_PASSWORD) {
   }
   console.warn('WARNING: ADMIN_PASSWORD is not set; using the default "changeme".');
 }
-if (ON_RAILWAY && !process.env.DATA_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+// On Railway, data only survives a deploy if it lives on an attached volume.
+const PERSISTENT = !ON_RAILWAY || Boolean(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH);
+if (!PERSISTENT) {
   console.warn('WARNING: No volume is attached. Picks will be lost on every redeploy. Attach a volume to this service.');
 }
 console.log(`Storing data in ${DB_FILE}`);
@@ -367,6 +369,29 @@ const routes = {
     return { ok: true, backup: path.basename(backup) };
   },
 
+  // Full copy of the data for the commissioner to keep.
+  'POST /api/admin/backup': (body, req) => {
+    requireAdmin(req);
+    return db;
+  },
+
+  // Replace all data with a backup file downloaded earlier. The current data is backed up first.
+  'POST /api/admin/restore': (body, req) => {
+    requireAdmin(req);
+    const d = body.data;
+    if (!d || !Array.isArray(d.rounds) || !Array.isArray(d.entries)) {
+      throw new HttpError(400, "That doesn't look like a pick pool backup file.");
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(path.join(DATA_DIR, `db.backup-${stamp}.json`), JSON.stringify(db, null, 2));
+    db = { players: [], ...d };
+    db.settings = { signupsOpen: true, ...db.settings };
+    failures.clear();
+    saveDb(db);
+    return { ok: true, players: db.players.length, rounds: db.rounds.length, entries: db.entries.length };
+  },
+
   'POST /api/admin/reset-pin': (body, req) => {
     requireAdmin(req);
     const player = findPlayer(body.name);
@@ -393,6 +418,7 @@ const routes = {
     requireAdmin(req);
     return {
       signupsOpen: db.settings.signupsOpen,
+      storage: { file: DB_FILE, onRailway: ON_RAILWAY, persistent: PERSISTENT },
       players: db.players.map((p) => ({ name: p.name, createdAt: p.createdAt })),
       rounds: db.rounds,
       entries: db.entries.map((e) => ({ roundId: e.roundId, name: e.name, submittedAt: e.submittedAt })),
@@ -425,7 +451,7 @@ function readBody(req) {
     let data = '';
     req.on('data', (chunk) => {
       data += chunk;
-      if (data.length > 1e6) { reject(new HttpError(413, 'Too large')); req.destroy(); }
+      if (data.length > 10e6) { reject(new HttpError(413, 'Too large')); req.destroy(); }
     });
     req.on('end', () => {
       if (!data) return resolve({});

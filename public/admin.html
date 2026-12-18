@@ -31,6 +31,17 @@
 
   <div id="app" class="hidden">
     <section class="card">
+      <h2>Storage &amp; backups</h2>
+      <div id="storage"></div>
+      <p class="muted">Download a backup before updates and after each round is scored. If anything is ever lost, restore the file here.</p>
+      <div class="row">
+        <div class="shrink"><button class="secondary" id="backupBtn">Download backup</button></div>
+        <div class="shrink"><button class="secondary" id="restoreBtn">Restore from backup…</button></div>
+        <input type="file" id="restoreFile" accept=".json,application/json" class="hidden">
+      </div>
+      <div id="backupMsg" class="msg hidden"></div>
+    </section>
+    <section class="card">
       <h2>New round</h2>
       <div class="row">
         <div><label for="newName">Round name</label><input type="text" id="newName" placeholder="First Round"></div>
@@ -99,6 +110,11 @@ if (pw) login();
 async function load() {
   data = await admin('/api/admin/state');
   $('rounds').innerHTML = [...data.rounds].reverse().map(renderRound).join('') || '';
+  const st = data.storage;
+  $('storage').innerHTML = st.persistent
+    ? `<div class="msg ok">✅ Data is saved${st.onRailway ? ' on a Railway volume' : ''} at <code>${esc(st.file)}</code> and survives updates.</div>`
+    : `<div class="msg err">⚠️ <strong>No volume attached.</strong> Data is stored inside the app at <code>${esc(st.file)}</code> and will be
+       <strong>erased on the next deploy</strong>. Download a backup now, attach a volume to this service in Railway, then restore the backup.</div>`;
   $('signupPill').textContent = data.signupsOpen ? 'open' : 'closed';
   $('signupPill').className = `pill ${data.signupsOpen ? 'open' : 'locked'}`;
   $('signupBtn').textContent = data.signupsOpen ? 'Close sign-ups' : 'Reopen sign-ups';
@@ -118,6 +134,33 @@ $('resetBtn').onclick = async () => {
     await load();
     showMsg($('resetMsg'), `Done. The pool is empty${keepPlayers ? ' (players kept)' : ''}. Backup saved as ${r.backup}.`, 'ok');
   } catch (err) { showMsg($('resetMsg'), err.message); }
+};
+
+$('backupBtn').onclick = async () => {
+  try {
+    const backup = await admin('/api/admin/backup');
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pickpool-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (err) { showMsg($('backupMsg'), err.message); }
+};
+
+$('restoreBtn').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = async () => {
+  const file = $('restoreFile').files[0];
+  $('restoreFile').value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || !Array.isArray(parsed.rounds) || !Array.isArray(parsed.entries)) throw new SyntaxError();
+    if (!confirm(`Replace everything in the pool with the contents of ${file.name}?`)) return;
+    const r = await admin('/api/admin/restore', { data: parsed });
+    await load();
+    showMsg($('backupMsg'), `Restored ${r.players} players, ${r.rounds} rounds and ${r.entries} entries.`, 'ok');
+  } catch (err) { showMsg($('backupMsg'), err instanceof SyntaxError ? "That file isn't a valid backup." : err.message); }
 };
 
 $('signupBtn').onclick = async () => {
