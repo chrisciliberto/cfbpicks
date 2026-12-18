@@ -154,7 +154,11 @@ $('restoreFile').onchange = async () => {
   $('restoreFile').value = '';
   if (!file) return;
   try {
-    const parsed = JSON.parse(await file.text());
+    // Accept UTF-8 or UTF-16 files (Windows PowerShell saves redirected output as UTF-16), with or without a BOM.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const enc = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    const text = new TextDecoder(enc).decode(bytes).replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(text.slice(text.indexOf('{')));
     if (!parsed || !Array.isArray(parsed.rounds) || !Array.isArray(parsed.entries)) throw new SyntaxError();
     if (!confirm(`Replace everything in the pool with the contents of ${file.name}?`)) return;
     const r = await admin('/api/admin/restore', { data: parsed });
