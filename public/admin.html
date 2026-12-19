@@ -61,6 +61,16 @@
     </section>
     <div id="rounds"></div>
     <section class="card">
+      <h2>Leaderboard line</h2>
+      <p class="muted">Draws a line on the leaderboard with the bottom players below it. Set the number to 0 to hide it.</p>
+      <div class="row">
+        <div><label for="cutLabel">Line name</label><input type="text" id="cutLabel" maxlength="60"></div>
+        <div class="shrink" style="width:7rem"><label for="cutCount">Players below</label><input type="number" id="cutCount" min="0" max="50"></div>
+        <div class="shrink"><button class="secondary" id="cutBtn">Save line</button></div>
+      </div>
+      <div id="cutMsg" class="msg hidden"></div>
+    </section>
+    <section class="card">
       <h2>Reset pool</h2>
       <p class="muted">Wipe the pool to start a new season or after a test run. A backup of the current data is saved on the server first.</p>
       <label style="font-weight:400"><input type="radio" name="resetMode" value="keep" checked>
@@ -115,6 +125,8 @@ async function load() {
     ? `<div class="msg ok">✅ Data is saved${st.onRailway ? ' on a Railway volume' : ''} at <code>${esc(st.file)}</code> and survives updates.</div>`
     : `<div class="msg err">⚠️ <strong>No volume attached.</strong> Data is stored inside the app at <code>${esc(st.file)}</code> and will be
        <strong>erased on the next deploy</strong>. Download a backup now, attach a volume to this service in Railway, then restore the backup.</div>`;
+  $('cutLabel').value = data.cutLine.label;
+  $('cutCount').value = data.cutLine.count;
   $('signupPill').textContent = data.signupsOpen ? 'open' : 'closed';
   $('signupPill').className = `pill ${data.signupsOpen ? 'open' : 'locked'}`;
   $('signupBtn').textContent = data.signupsOpen ? 'Close sign-ups' : 'Reopen sign-ups';
@@ -165,6 +177,13 @@ $('restoreFile').onchange = async () => {
     await load();
     showMsg($('backupMsg'), `Restored ${r.players} players, ${r.rounds} rounds and ${r.entries} entries.`, 'ok');
   } catch (err) { showMsg($('backupMsg'), err instanceof SyntaxError ? "That file isn't a valid backup." : err.message); }
+};
+
+$('cutBtn').onclick = async () => {
+  try {
+    const r = await admin('/api/admin/cut-line', { label: $('cutLabel').value, count: Number($('cutCount').value) });
+    showMsg($('cutMsg'), r.count ? `Saved. The bottom ${r.count} will sit below "${r.label}".` : 'Saved. The line is hidden.', 'ok');
+  } catch (err) { showMsg($('cutMsg'), err.message); }
 };
 
 $('signupBtn').onclick = async () => {

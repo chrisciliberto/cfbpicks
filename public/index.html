@@ -38,9 +38,13 @@ function renderStandings(state) {
   const rounds = state.rounds;
   const multiRound = rounds.length > 1;
   let rank = 0, prev = null;
+  const total = state.standings.length;
+  const cut = state.cutLine && state.cutLine.count > 0 && total > state.cutLine.count ? total - state.cutLine.count : -1;
+  const cols = 7 + rounds.length;
   const rows = state.standings.map((p, i) => {
     if (p.points !== prev) { rank = i + 1; prev = p.points; }
-    return `<tr class="${rank === 1 ? 'leader' : ''}">
+    const line = i === cut ? `<tr class="cut-line"><td colspan="${cols}"><span>${esc(state.cutLine.label)}</span></td></tr>` : '';
+    return line + `<tr class="${rank === 1 ? 'leader' : ''} ${cut >= 0 && i >= cut ? 'below-cut' : ''}">
       <td class="rank">${rank}</td>
       <td>${esc(p.name)}${p.bestWin || p.worstLoss ? `<div class="hl-inline">
         ${p.bestWin ? highlight(p.bestWin, 'win', false) : ''} ${p.worstLoss ? highlight(p.worstLoss, 'loss', false) : ''}</div>` : ''}</td>

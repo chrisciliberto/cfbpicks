@@ -51,6 +51,9 @@ function saveDb(db) {
 let db = loadDb();
 db.players = db.players || [];
 db.settings = { signupsOpen: true, ...db.settings };
+// A line drawn on the leaderboard above the bottom few players.
+const DEFAULT_CUT_LINE = { label: 'Relegation Zone', count: 3 };
+db.settings.cutLine = { ...DEFAULT_CUT_LINE, ...db.settings.cutLine };
 
 // ---------- helpers ----------
 
@@ -168,7 +171,7 @@ function publicState() {
       }),
     };
   });
-  return { rounds, standings: standings() };
+  return { rounds, standings: standings(), cutLine: db.settings.cutLine };
 }
 
 // Lock any open round whose "picks close" time has passed. Runs before every request and every 15 seconds.
@@ -380,6 +383,17 @@ const routes = {
     return { ok: true };
   },
 
+  'POST /api/admin/cut-line': (body, req) => {
+    requireAdmin(req);
+    const label = String(body.label || '').trim().slice(0, 60);
+    const count = Number(body.count);
+    if (!Number.isInteger(count) || count < 0 || count > 50) throw new HttpError(400, 'Number of players must be 0-50.');
+    if (count > 0 && !label) throw new HttpError(400, 'Give the line a name.');
+    db.settings.cutLine = { label, count };
+    saveDb(db);
+    return db.settings.cutLine;
+  },
+
   'POST /api/admin/signups': (body, req) => {
     requireAdmin(req);
     db.settings.signupsOpen = Boolean(body.open);
@@ -425,6 +439,7 @@ const routes = {
     fs.writeFileSync(path.join(DATA_DIR, `db.backup-${stamp}.json`), JSON.stringify(db, null, 2));
     db = { players: [], ...d };
     db.settings = { signupsOpen: true, ...db.settings };
+    db.settings.cutLine = { ...DEFAULT_CUT_LINE, ...db.settings.cutLine };
     failures.clear();
     saveDb(db);
     return { ok: true, players: db.players.length, rounds: db.rounds.length, entries: db.entries.length };
@@ -456,6 +471,7 @@ const routes = {
     requireAdmin(req);
     return {
       signupsOpen: db.settings.signupsOpen,
+      cutLine: db.settings.cutLine,
       storage: { file: DB_FILE, onRailway: ON_RAILWAY, persistent: PERSISTENT },
       players: db.players.map((p) => ({ name: p.name, createdAt: p.createdAt })),
       rounds: db.rounds,

@@ -74,3 +74,9 @@ tr.leader td { font-weight: 700; }
   .hl-inline { display: block; margin-top: .25rem; line-height: 1.6; }
   .hl-inline .cell { font-size: .75rem; white-space: normal; }
 }
+
+/* leaderboard cutoff line above the bottom players */
+tr.cut-line td { padding: .35rem 0; border-bottom: 0; }
+tr.cut-line span { display: block; text-align: center; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--loss-ink); border-top: 2px dashed var(--loss-ink); padding-top: .3rem; }
+tr.below-cut td { background: #fdf3f3; }
