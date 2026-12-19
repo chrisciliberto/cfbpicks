@@ -94,7 +94,12 @@ function gameResult(game) {
 // Score one entry. Returns per-pick outcomes and totals.
 function scoreEntry(round, entry) {
   let points = 0, wins = 0, losses = 0, pushes = 0, pending = 0;
+  let bestWin = null, worstLoss = null;
   const outcomes = {};
+  const describe = (game, kind, side, conf) => ({
+    round: round.name, kind, side, conf,
+    game: { teamA: game.teamA, teamB: game.teamB, spreadA: game.spreadA, total: game.total },
+  });
   for (const game of round.games) {
     const pick = entry.picks[game.id];
     if (!pick) continue;
@@ -103,12 +108,17 @@ function scoreEntry(round, entry) {
     for (const [kind, side, conf] of [['spread', pick.spread, pick.spreadConf], ['total', pick.total, pick.totalConf]]) {
       if (!res) { o[kind] = 'pending'; pending += conf; continue; }
       if (res[kind] === 'push') { o[kind] = 'push'; pushes++; }
-      else if (res[kind] === side) { o[kind] = 'win'; wins++; points += conf; }
-      else { o[kind] = 'loss'; losses++; }
+      else if (res[kind] === side) {
+        o[kind] = 'win'; wins++; points += conf;
+        if (!bestWin || conf > bestWin.conf) bestWin = describe(game, kind, side, conf);
+      } else {
+        o[kind] = 'loss'; losses++;
+        if (!worstLoss || conf > worstLoss.conf) worstLoss = describe(game, kind, side, conf);
+      }
     }
     outcomes[game.id] = o;
   }
-  return { points, wins, losses, pushes, pendingPoints: pending, outcomes };
+  return { points, wins, losses, pushes, pendingPoints: pending, outcomes, bestWin, worstLoss };
 }
 
 function standings() {
@@ -117,7 +127,7 @@ function standings() {
     for (const entry of db.entries.filter((e) => e.roundId === round.id)) {
       const key = nameKey(entry.name);
       if (!players.has(key)) {
-        players.set(key, { name: entry.name, points: 0, wins: 0, losses: 0, pushes: 0, pendingPoints: 0, rounds: {} });
+        players.set(key, { name: entry.name, points: 0, wins: 0, losses: 0, pushes: 0, pendingPoints: 0, rounds: {}, bestWin: null, worstLoss: null });
       }
       const p = players.get(key);
       const s = scoreEntry(round, entry);
@@ -127,6 +137,9 @@ function standings() {
       p.pushes += s.pushes;
       p.pendingPoints += s.pendingPoints;
       p.rounds[round.id] = s.points;
+      // Season-long highlights; on a tie the later round's pick wins.
+      if (s.bestWin && (!p.bestWin || s.bestWin.conf >= p.bestWin.conf)) p.bestWin = s.bestWin;
+      if (s.worstLoss && (!p.worstLoss || s.worstLoss.conf >= p.worstLoss.conf)) p.worstLoss = s.worstLoss;
     }
   }
   return [...players.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
