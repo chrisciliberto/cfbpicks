@@ -247,7 +247,7 @@ function renderRound(r) {
 }
 
 function readGames(card) {
-  return [...card.querySelectorAll('tbody tr')].map((tr) => {
+  return [...card.querySelectorAll('table.games tbody tr')].map((tr) => {
     const g = { id: tr.dataset.id || undefined };
     tr.querySelectorAll('input').forEach((i) => (g[i.name] = i.value.trim()));
     return g;
@@ -273,7 +273,7 @@ $('rounds').addEventListener('click', async (e) => {
   try {
     switch (btn.dataset.act) {
       case 'add-game':
-        card.querySelector('tbody').insertAdjacentHTML('beforeend', gameRow());
+        card.querySelector('table.games tbody').insertAdjacentHTML('beforeend', gameRow());
         return;
       case 'remove-game':
         btn.closest('tr').remove();
