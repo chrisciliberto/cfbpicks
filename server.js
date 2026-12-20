@@ -195,6 +195,60 @@ function parseLockAt(v) {
   return new Date(t).toISOString();
 }
 
+// ---------- live scores ----------
+// Scores come from the open-source NCAA API (github.com/henrygd/ncaa-api), which serves ncaa.com's scoreboard.
+// It is only fetched when someone opens the Live page or taps refresh, and one result is shared for 30 seconds.
+const LIVE_URL = process.env.LIVE_SCORES_URL || 'https://ncaa-api.henrygd.me/scoreboard/football/fbs';
+const LIVE_CACHE_MS = 30 * 1000;
+let liveCache = { at: 0, games: null, pending: null };
+
+async function fetchScoreboard() {
+  if (liveCache.games && Date.now() - liveCache.at < LIVE_CACHE_MS) return liveCache;
+  if (!liveCache.pending) {
+    liveCache.pending = (async () => {
+      try {
+        const res = await fetch(LIVE_URL, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        liveCache = { at: Date.now(), games: (data.games || []).map((x) => x.game), pending: null };
+      } catch (e) {
+        console.error('Live scores unavailable:', e.message);
+        liveCache.pending = null;
+        throw new HttpError(502, 'Live scores are unavailable right now. Try again in a minute.');
+      }
+    })();
+  }
+  await liveCache.pending;
+  return liveCache;
+}
+
+// "Boise State" ~ "Boise St.", "Miami" ~ "Miami (FL)".
+const normTeam = (s) => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/\bstate\b/g, 'st').replace(/[^a-z0-9() ]/g, '').replace(/\s+/g, ' ').trim();
+function teamMatches(poolName, side) {
+  const p = normTeam(poolName);
+  const short = normTeam(side.names.short);
+  return p === short || p === short.replace(/\s*\(.*\)$/, '') || p === normTeam(side.names.seo.replace(/-/g, ' '));
+}
+
+// A pool game matches a feed game when both teams match, in either order.
+function liveFor(game, feed) {
+  for (const f of feed) {
+    let aSide, bSide;
+    if (teamMatches(game.teamA, f.away) && teamMatches(game.teamB, f.home)) [aSide, bSide] = [f.away, f.home];
+    else if (teamMatches(game.teamA, f.home) && teamMatches(game.teamB, f.away)) [aSide, bSide] = [f.home, f.away];
+    else continue;
+    return {
+      state: f.gameState, // pre | live | final
+      period: f.currentPeriod,
+      clock: f.contestClock,
+      scoreA: aSide.score === '' ? null : Number(aSide.score),
+      scoreB: bSide.score === '' ? null : Number(bSide.score),
+      kickoff: f.startTimeEpoch ? new Date(Number(f.startTimeEpoch) * 1000).toISOString() : null,
+    };
+  }
+  return null;
+}
+
 function findRound(id) {
   const round = db.rounds.find((r) => r.id === id);
   if (!round) throw new HttpError(404, 'Round not found.');
@@ -291,6 +345,15 @@ function requireAdmin(req) {
 
 const routes = {
   'GET /api/state': () => publicState(),
+
+  // Live score, quarter and clock for the games of every round that still has unscored games.
+  'GET /api/live': async () => {
+    const { at, games: feed } = await fetchScoreboard();
+    const rounds = db.rounds
+      .filter((r) => r.games.some((g) => g.scoreA === null || g.scoreB === null))
+      .map((r) => ({ name: r.name, games: r.games.map((g) => ({ teamA: g.teamA, teamB: g.teamB, live: liveFor(g, feed) })) }));
+    return { updatedAt: new Date(at).toISOString(), rounds };
+  },
 
   'GET /api/players': () => ({
     players: db.players.map((p) => p.name).sort((a, b) => a.localeCompare(b)),
@@ -488,7 +551,7 @@ const routes = {
 // ---------- static files ----------
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const PAGES = { '/': 'index.html', '/signup': 'signup.html', '/picks': 'picks.html', '/admin': 'admin.html' };
+const PAGES = { '/': 'index.html', '/signup': 'signup.html', '/picks': 'picks.html', '/live': 'live.html', '/admin': 'admin.html' };
 
 function serveStatic(req, res, pathname) {
   const file = PAGES[pathname] || pathname.slice(1);
@@ -530,7 +593,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const body = req.method === 'POST' ? await readBody(req) : {};
     applyAutoLocks();
-    const result = handler(body, req);
+    const result = await handler(body, req);
     send(res, 200, JSON.stringify(result), 'application/json');
   } catch (e) {
     const status = e.status || 500;

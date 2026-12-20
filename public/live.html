@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Pick Pool · Live Scores</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .games-live { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .lg { border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+  .lg .team { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; padding: .15rem 0; }
+  .lg .team b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+  .lg .team.lead { font-weight: 700; }
+  .lg .status { margin-top: .4rem; font-size: .85rem; font-weight: 700; color: var(--muted); }
+  .lg .status.live { color: var(--loss-ink); }
+  .lg .status.live::before { content: '● '; }
+  .lg .status.final { color: var(--ink); }
+  .toolbar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🏈 Playoff Pick Pool</h1>
+  <nav><a href="/">Leaderboard</a><a href="/live" class="active">Live</a><a href="/signup">Sign Up</a><a href="/picks">Make Picks</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section class="card">
+    <div class="toolbar">
+      <h2 style="margin:0;margin-right:auto">Live scores</h2>
+      <span class="muted" id="updated"></span>
+      <button id="refresh">Refresh scores</button>
+    </div>
+    <div id="msg" class="msg hidden"></div>
+    <div id="rounds"><p class="muted">Loading…</p></div>
+  </section>
+  <p class="muted">Scores from NCAA.com via the open-source <a href="https://github.com/henrygd/ncaa-api">ncaa-api</a>. Points on the leaderboard only count once the commissioner enters final scores.</p>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function status(l) {
+  if (!l) return '<div class="status">Not found in the NCAA feed</div>';
+  if (l.state === 'final') return '<div class="status final">Final</div>';
+  if (l.state === 'live') {
+    const period = /^\d/.test(l.period) ? `${l.period.toLowerCase()} quarter` : l.period.toLowerCase();
+    return `<div class="status live">${esc(period)}${l.clock && l.clock !== '0:00' ? ` · ${esc(l.clock)}` : ''}</div>`;
+  }
+  return `<div class="status">${l.kickoff ? `Kickoff ${esc(fmtTime(l.kickoff))}` : 'Not started'}</div>`;
+}
+
+function card(g) {
+  const l = g.live;
+  const a = l && l.scoreA !== null ? l.scoreA : '', b = l && l.scoreB !== null ? l.scoreB : '';
+  const lead = l && l.state !== 'pre' && a !== b ? (a > b ? 'a' : 'b') : '';
+  return `<div class="lg">
+    <div class="team ${lead === 'a' ? 'lead' : ''}"><span>${esc(g.teamA)}</span><b>${a}</b></div>
+    <div class="team ${lead === 'b' ? 'lead' : ''}"><span>${esc(g.teamB)}</span><b>${b}</b></div>
+    ${status(l)}
+  </div>`;
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  try {
+    const data = await api('/api/live');
+    $('msg').classList.add('hidden');
+    $('updated').textContent = `Updated ${new Date(data.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
+    $('rounds').innerHTML = data.rounds.length
+      ? data.rounds.map((r) => `<h3>${esc(r.name)}</h3><div class="games-live">${r.games.map(card).join('')}</div>`).join('')
+      : '<p class="muted">No games to show. Every posted game has a final score.</p>';
+  } catch (e) {
+    showMsg($('msg'), e.message);
+  }
+  $('refresh').disabled = false;
+}
+
+$('refresh').onclick = load;
+load();
+</script>
+</body>
+</html>

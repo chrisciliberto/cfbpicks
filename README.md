@@ -12,6 +12,7 @@ Win a pick and you score its confidence value. A push scores 0.
 | --- | --- | --- |
 | Leaderboard | `/` | Everyone. Season standings plus every player's picks once a round is locked. |
 | Sign Up | `/signup` | Everyone, once per season. Enter your name and get a random 4-digit PIN. |
+| Live | `/live` | Everyone. Score, quarter and clock for the current round's games, from NCAA.com via the open-source [ncaa-api](https://github.com/henrygd/ncaa-api). Fetched only when the page is opened or **Refresh scores** is tapped, and shared for 30 seconds. Doesn't affect scoring. |
 | Make Picks | `/picks` | Everyone. Choose your name, enter your PIN, make picks, and resubmit as often as you like until the round locks. |
 | Commissioner | `/admin` | You. Password protected. |
 
