@@ -64,6 +64,7 @@ tr.leader td { font-weight: 700; }
 
 /* best win / worst loss on the leaderboard (no strike-through here) */
 .cell.hl.loss { text-decoration: none; }
+.cell.hl { white-space: normal; }
 .hl-round { font-size: .75rem; }
 
 /* phones: points next to the name, best win / worst loss tucked under it */
@@ -80,3 +81,5 @@ tr.cut-line td { padding: .35rem 0; border-bottom: 0; }
 tr.cut-line span { display: block; text-align: center; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
   color: var(--loss-ink); border-top: 2px dashed var(--loss-ink); padding-top: .3rem; }
 tr.below-cut td { background: #fdf3f3; }
+
+td.max { color: var(--muted); }

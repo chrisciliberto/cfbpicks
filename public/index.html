@@ -28,7 +28,9 @@
 function highlight(h, kind, showRound) {
   if (!h) return '<span class="muted">—</span>';
   const label = h.kind === 'spread' ? spreadLabel(h.game, h.side) : `${h.game.teamA}/${h.game.teamB} ${totalLabel(h.game, h.side)}`;
-  return `<span class="cell hl ${kind}">${esc(label)} · <b>${h.conf}</b></span>` +
+  const words = esc(label).split(' ');
+  const last = words.pop();
+  return `<span class="cell hl ${kind}">${words.join(' ')} <span style="white-space:nowrap">${last} · <b>${h.conf}</b></span></span>` +
     (showRound ? `<br><span class="muted hl-round">${esc(h.round)}</span>` : '');
 }
 
@@ -40,7 +42,7 @@ function renderStandings(state) {
   let rank = 0, prev = null;
   const total = state.standings.length;
   const cut = state.cutLine && state.cutLine.count > 0 && total > state.cutLine.count ? total - state.cutLine.count : -1;
-  const cols = 7 + rounds.length;
+  const cols = 9 + rounds.length;
   const rows = state.standings.map((p, i) => {
     if (p.points !== prev) { rank = i + 1; prev = p.points; }
     const line = i === cut ? `<tr class="cut-line"><td colspan="${cols}"><span>${esc(state.cutLine.label)}</span></td></tr>` : '';
@@ -49,17 +51,20 @@ function renderStandings(state) {
       <td>${esc(p.name)}${p.bestWin || p.worstLoss ? `<div class="hl-inline">
         ${p.bestWin ? highlight(p.bestWin, 'win', false) : ''} ${p.worstLoss ? highlight(p.worstLoss, 'loss', false) : ''}</div>` : ''}</td>
       <td class="num phone-only"><strong>${p.points}</strong></td>
+      <td class="num phone-only max">${p.points + p.pendingPoints}</td>
       ${rounds.map((r) => `<td class="num wide-only">${p.rounds[r.id] ?? '<span class="muted">—</span>'}</td>`).join('')}
       <td class="num">${p.wins}-${p.losses}${p.pushes ? '-' + p.pushes : ''}</td>
       <td class="wide-only">${highlight(p.bestWin, 'win', multiRound)}</td>
       <td class="wide-only">${highlight(p.worstLoss, 'loss', multiRound)}</td>
       <td class="num wide-only"><strong>${p.points}</strong></td>
+      <td class="num wide-only max">${p.points + p.pendingPoints}</td>
     </tr>`;
   }).join('');
   el.innerHTML = `<table>
-    <thead><tr><th></th><th>Player</th><th class="num phone-only">Pts</th>${rounds.map((r) => `<th class="num wide-only">${esc(r.name)}</th>`).join('')}
-    <th class="num">W-L${state.standings.some((p) => p.pushes) ? '-P' : ''}</th><th class="wide-only">Best win</th><th class="wide-only">Worst loss</th><th class="num wide-only">Points</th></tr></thead>
-    <tbody>${rows}</tbody></table>`;
+    <thead><tr><th></th><th>Player</th><th class="num phone-only">Pts</th><th class="num phone-only" title="Highest possible points if every remaining pick wins">Max</th>${rounds.map((r) => `<th class="num wide-only">${esc(r.name)}</th>`).join('')}
+    <th class="num">W-L${state.standings.some((p) => p.pushes) ? '-P' : ''}</th><th class="wide-only">Best win</th><th class="wide-only">Worst loss</th><th class="num wide-only">Points</th><th class="num wide-only" title="Highest possible points if every remaining pick wins">Max</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p class="muted">Max possible = points so far plus every pick that hasn't been decided yet, for the rounds posted so far.</p>`;
 }
 
 function renderRound(r) {
